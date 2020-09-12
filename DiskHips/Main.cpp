@@ -2,6 +2,7 @@
 #include "MessengerDevice.hpp"
 #include "FSDHook.hpp"
 #include "Undisclosed.hpp"
+#include "DiskHandler.hpp"
 #include "../Public.hpp"
 #include <vector>
 #include <algorithm>
@@ -15,6 +16,12 @@ typedef NTSTATUS(*IRP_MJ_SERIES)
 	IN PDEVICE_OBJECT DeviceObject,
 	IN PIRP pIrp
 	);
+
+typedef struct _IRP_INFORMATION
+{
+	PDEVICE_OBJECT pDeviceObject;
+	PIRP pIrp;
+} IRP_INFORMATION, * PIRP_INFORMATION;
 
 EXTERN_C_START
 
@@ -89,8 +96,28 @@ MessengerDevice<USER_BUFFER> g_DeviceObject;
 //IRP_MJ_SERIES g_OriDiskFunc = NULL;
 FSDHook g_DiskObject;
 vector<UINT64> WarningSectors;
+vector<IRP_INFORMATION> PendingIrp;
 
 UNICODE_STRING g_uniDiskName = RTL_CONSTANT_STRING(L"\\Driver\\Disk");
+
+VOID
+CancelRoutine(
+	IN PDEVICE_OBJECT DeviceObject,
+	IN PIRP pIrp
+)
+{
+	TRY_START
+
+		for (auto iter = PendingIrp.begin(); iter != PendingIrp.end(); ++iter)
+			if ((*iter).pIrp == pIrp)
+				PendingIrp.erase(iter);
+
+	pIrp->IoStatus.Status = STATUS_ACCESS_DENIED;
+	IoCompleteRequest(pIrp, IO_NO_INCREMENT);
+	IoReleaseCancelSpinLock(pIrp->CancelIrql);
+
+	TRY_END_NOSTATUS
+}
 
 NTSTATUS
 StartProtectDisk(
@@ -154,6 +181,8 @@ CloseDispatch(
 		ntStatus = g_DiskObject.StopHook();
 	if (!NT_SUCCESS(ntStatus))
 		PrintErr("»Ø¹ö²Ù×÷Ê§°Ü! ´íÎóÂë:%X\n", ntStatus);
+	for (auto iter = PendingIrp.begin(); iter != PendingIrp.end(); ++iter)
+		CancelRoutine((*iter).pDeviceObject, (*iter).pIrp);
 
 	g_DeviceObject.ResetAllStatus();
 
@@ -224,19 +253,9 @@ FilterFunction(
 				break;
 			}
 
-			/*
-			PUNICODE_STRING puniDeviceName = NULL;
-			POBJECT_HEADER ObjectHeader = OBJECT_TO_OBJECT_HEADER(pDeviceObject);
-			if (ObjectHeader)
-			{
-				POBJECT_HEADER_NAME_INFO ObjectNameInfo = OBJECT_HEADER_TO_NAME_INFO(ObjectHeader);
-				if (ObjectNameInfo && ObjectNameInfo->Name.Buffer)
-					puniDeviceName = &ObjectNameInfo->Name;
-			}
-			*/
-
 			if (hProc == (HANDLE)4 || hProc == (HANDLE)0)
 			{
+#if _DEBUG
 				g_DeviceObject.WaitForSelfLock();
 
 				USER_BUFFER UserBuffer = { 0 };
@@ -248,9 +267,13 @@ FilterFunction(
 
 				UserBuffer.Offset = IrpSp->Parameters.Write.ByteOffset.QuadPart;
 				UserBuffer.Length = IrpSp->Parameters.Write.Length;
+				UserBuffer.pIrp = pIrp;
 
 				g_DeviceObject.WriteData(&UserBuffer);
 				g_DeviceObject.SetKernelToUser();
+#else
+				return g_DiskObject.CallOriFunc(pDeviceObject, pIrp);
+#endif // _DEBUG
 			}
 			else
 			{
@@ -258,18 +281,18 @@ FilterFunction(
 				while (!bIsFound)
 				{
 					DWORD dwNeedSize = 0;
-					PVOID pBuffer = NULL;
 					ntStatus = ZwQuerySystemInformation(SystemProcessesAndThreadsInformation, NULL, 0, &dwNeedSize);
 					if (ntStatus == STATUS_INFO_LENGTH_MISMATCH)
 					{
-						pBuffer = ExAllocatePoolWithTag(NonPagedPool, dwNeedSize, 'WK');
+						PVOID pBuffer = ExAllocatePoolWithTag(NonPagedPool, dwNeedSize, 'WK');
 						if (pBuffer)
 						{
 							ntStatus = ZwQuerySystemInformation(SystemProcessesAndThreadsInformation, pBuffer, dwNeedSize, NULL);
 							if (NT_SUCCESS(ntStatus))
 							{
 								PSYSTEM_PROCESSES pSysProc = (PSYSTEM_PROCESSES)pBuffer;
-								do {
+								do
+								{
 									if (pSysProc->ProcessId == hProc)
 									{
 										g_DeviceObject.WaitForSelfLock();
@@ -285,6 +308,7 @@ FilterFunction(
 
 										UserBuffer.Offset = IrpSp->Parameters.Write.ByteOffset.QuadPart;
 										UserBuffer.Length = IrpSp->Parameters.Write.Length;
+										UserBuffer.pIrp = pIrp;
 
 										g_DeviceObject.WriteData(&UserBuffer);
 										g_DeviceObject.SetKernelToUser();
@@ -294,7 +318,7 @@ FilterFunction(
 										break;
 									}
 
-									pSysProc = (PSYSTEM_PROCESSES)((PBYTE)pSysProc + (UINT64)pSysProc->NextEntryDelta);
+									pSysProc = (PSYSTEM_PROCESSES)((ULONG_PTR)pSysProc + (ULONG_PTR)pSysProc->NextEntryDelta);
 								} while (pSysProc->NextEntryDelta != 0);
 							}
 							ExFreePoolWithTag(pBuffer, 'WK');
@@ -320,42 +344,6 @@ FilterFunction(
 
 			UINT64 Sector = (UINT64)IrpSp->Parameters.Write.ByteOffset.QuadPart / 512;
 
-			/*
-			if (hProc == (HANDLE)4 || hProc == (HANDLE)0)
-				if (puniDeviceName)
-					PrintIfm("[%S] ProcPath:System ,Sector:%I64u ,DeviceName:%wZ ,ProcID:%I64u ,ProcAddr:%p\n",
-						__FUNCTIONW__,
-						Sector,
-						puniDeviceName,
-						(UINT64)hProc,
-						pEProc
-					);
-				else
-					PrintIfm("[%S] ProcPath:System ,Sector:%I64u ,DeviceName:NULL ,ProcID:%I64u ,ProcAddr:%p\n",
-						__FUNCTIONW__,
-						Sector,
-						(UINT64)hProc,
-						pEProc
-					);
-			else
-				if (puniDeviceName)
-					PrintIfm("[%S] ProcPath:%wZ ,Sector:%I64u ,DeviceName:%wZ ,ProcID:%I64u ,ProcAddr:%p\n",
-						__FUNCTIONW__,
-						puniProcImageName,
-						Sector,
-						puniDeviceName,
-						(UINT64)hProc,
-						pEProc
-					);
-				else
-					PrintIfm("[%S] ProcPath:%wZ ,Sector:%I64u ,DeviceName:NULL ,ProcID:%I64u ,ProcAddr:%p\n",
-						__FUNCTIONW__,
-						puniProcImageName,
-						Sector,
-						(UINT64)hProc,
-						pEProc
-					);
-			*/
 			if (hProc == (HANDLE)4 || hProc == (HANDLE)0)
 				PrintIfm("[%S] ProcPath:System ,Sector:%I64u ,ProcID:%I64u ,ProcAddr:%p\n",
 					__FUNCTIONW__,
@@ -372,22 +360,17 @@ FilterFunction(
 					pEProc
 				);
 
-			BOOLEAN bIsRefuse = FALSE;
 			for (auto CurrentSector : WarningSectors)
 			{
 				if (CurrentSector == Sector)
 				{
-					g_DeviceObject.WaitForUserToKernel();
-					if (g_DeviceObject.ReadChoose() == 49)
-					{
-						PrintIfm("[%S] ³ÌÐòÊÔÍ¼Ð´½ûÖ¹ÉÈÇø,ÒÑ¾Ü¾ø!\n", __FUNCTIONW__);
-						bIsRefuse = TRUE;
-					}
-					break;
+					IRP_INFORMATION IrpInformation = { pDeviceObject,pIrp };
+					PendingIrp.push_back(IrpInformation);
+					IoSetCancelRoutine(pIrp, CancelRoutine);
+					IoMarkIrpPending(pIrp);
+					return STATUS_PENDING;
 				}
 			}
-			if (bIsRefuse)
-				break;
 
 			return g_DiskObject.CallOriFunc(pDeviceObject, pIrp);
 		} while (FALSE);
@@ -395,6 +378,7 @@ FilterFunction(
 	__except (1)
 	{
 		PrintErr("[%S] Î´Öª´íÎó! ´íÎóÂë:%X\n", __FUNCTIONW__, GetExceptionCode());
+		g_DeviceObject.ResetAllStatus();
 	}
 	pIrp->IoStatus.Status = STATUS_ACCESS_DENIED;
 	IoCompleteRequest(pIrp, IO_NO_INCREMENT);
@@ -425,7 +409,6 @@ IoControlDispatch(
 		ULONG OutBufferLength = StackLocation->Parameters.DeviceIoControl.OutputBufferLength;
 		ULONG ControlCode = StackLocation->Parameters.DeviceIoControl.IoControlCode;
 
-		BOOLEAN IsFound = FALSE;		//READ_MBRHIPS_DATAÊ¹ÓÃ
 		switch (ControlCode)
 		{
 			case READ_DISKHIPS_DATA:
@@ -438,36 +421,40 @@ IoControlDispatch(
 
 				g_DeviceObject.ReadData((PUSER_BUFFER)SystemBuffer);
 
-				for (auto CurrentSector : WarningSectors)
-				{
-					if (CurrentSector == (UINT64)g_DeviceObject.ReadData().Offset / 512)
-					{
-						IsFound = TRUE;
-						break;
-					}
-				}
-				if (!IsFound)
-					g_DeviceObject.SetSelfLock();
+				g_DeviceObject.SetSelfLock();
 
 				Size = sizeof(USER_BUFFER);
 				ntStatus = STATUS_SUCCESS;
 				break;
 
 			case WRITE_DISKHIPS_DATA:
-				if (InBufferLength != sizeof(BOOLEAN))
+				if (InBufferLength < sizeof(USER_CHOOSE))
 				{
 					PrintErr("»º³åÇøÒì³£!\n");
 					ntStatus = STATUS_BUFFER_TOO_SMALL;
 					break;
 				}
 
-				g_DeviceObject.WriteChoose(*(PBOOLEAN)SystemBuffer);
+				for (auto iter = PendingIrp.begin(); iter != PendingIrp.end(); ++iter)
+					if ((*iter).pIrp == ((PUSER_CHOOSE)SystemBuffer)->pIrp)
+					{
+						if (((PUSER_CHOOSE)SystemBuffer)->bIsDenied)
+						{
+							(*iter).pIrp->IoStatus.Status = STATUS_ACCESS_DENIED;
+							IoCompleteRequest((*iter).pIrp, IO_NO_INCREMENT);
+							ntStatus = STATUS_SUCCESS;
+						}
+						else
+							ntStatus = g_DiskObject.CallOriFunc((*iter).pDeviceObject, (*iter).pIrp);
 
-				g_DeviceObject.SetUserToKernel();
-				g_DeviceObject.SetSelfLock();
+						PendingIrp.erase(iter);
 
-				Size = sizeof(BOOLEAN);
-				ntStatus = STATUS_SUCCESS;
+						Size = sizeof(USER_CHOOSE);
+						break;
+					}
+
+				Size = 0;
+				ntStatus = STATUS_INVALID_PARAMETER;
 				break;
 
 			case ENABLE_DISKHIPS_MONITOR:
@@ -476,6 +463,8 @@ IoControlDispatch(
 
 			case DISABLE_DISKHIPS_MONITOR:
 				ntStatus = g_DiskObject.StopHook();
+				for (auto iter = PendingIrp.begin(); iter != PendingIrp.end(); ++iter)
+					CancelRoutine((*iter).pDeviceObject, (*iter).pIrp);
 				break;
 
 			case ADD_DENY_SECTOR:
@@ -495,6 +484,45 @@ IoControlDispatch(
 
 				Size = sizeof(UINT64);
 				break;
+
+			case TEST:
+			{
+				DWORD dwNeedSize = 0;
+				PBYTE pBuffer = NULL;
+				PSYSTEM_PROCESSES pSP = NULL;
+				ntStatus = ZwQuerySystemInformation(SystemProcessesAndThreadsInformation, NULL, 0, &dwNeedSize);
+				if (ntStatus == STATUS_INFO_LENGTH_MISMATCH) {
+					pBuffer = (PBYTE)ExAllocatePoolWithTag(NonPagedPool, dwNeedSize, 'WK');
+					ntStatus = ZwQuerySystemInformation(SystemProcessesAndThreadsInformation, (PVOID)pBuffer, dwNeedSize, NULL);
+					if (NT_SUCCESS(ntStatus))
+					{
+						pSP = (PSYSTEM_PROCESSES)pBuffer;
+						do {
+							if ((ULONG_PTR)pSP->ProcessId == 0)
+								KdPrint(("[0] System Idle Process"));
+							else
+								KdPrint(("[%I64u] %wZ", (UINT64)pSP->ProcessId, pSP->ProcessName));
+
+							UNICODE_STRING uniProcessName1 = RTL_CONSTANT_STRING(L"HipsMain.exe");
+							UNICODE_STRING uniProcessName2 = RTL_CONSTANT_STRING(L"HipsTray.exe");
+							UNICODE_STRING uniProcessName3 = RTL_CONSTANT_STRING(L"HipsDaemon.exe");
+							if (!RtlCompareUnicodeString(&pSP->ProcessName, &uniProcessName1, TRUE) || !RtlCompareUnicodeString(&pSP->ProcessName, &uniProcessName2, TRUE) || !RtlCompareUnicodeString(&pSP->ProcessName, &uniProcessName3, TRUE))
+							{
+								PEPROCESS EProcess = NULL;
+								PsLookupProcessByProcessId(pSP->ProcessId, &EProcess);
+								*(PVOID*)((ULONG_PTR)EProcess + 0x180) = (PVOID)(*(PUINT64)SystemBuffer);
+								KdPrint(("%I64u", *(ULONG_PTR*)((ULONG_PTR)EProcess + 0x180)));
+							}
+
+							pSP = (PSYSTEM_PROCESSES)((UINT64)pSP + (UINT64)pSP->NextEntryDelta);
+						} while (pSP->NextEntryDelta != 0);
+
+						ExFreePool(pBuffer);
+						pBuffer = NULL;
+					}
+				}
+			}
+			break;
 
 			default:
 				PrintErr("Î´ÖªÃüÁî:%X\n", ControlCode);
