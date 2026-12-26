@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="DiskHips — Intercept and guard critical disk sectors in Ring 0">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F7FEFC"/>
+      <stop offset="54%" stop-color="#ECFDF5"/>
+      <stop offset="100%" stop-color="#F0FDFA"/>
+    </linearGradient>
+    <radialGradient id="glow1" cx="17%" cy="36%" r="48%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.16"/>
+      <stop offset="60%" stop-color="#10B981" stop-opacity="0.03"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="84%" cy="70%" r="46%">
+      <stop offset="0%" stop-color="#0D9488" stop-opacity="0.14"/>
+      <stop offset="65%" stop-color="#0D9488" stop-opacity="0.03"/>
+      <stop offset="100%" stop-color="#0D9488" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="accent-line" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#059669" stop-opacity="0"/>
+      <stop offset="22%" stop-color="#059669" stop-opacity="0.85"/>
+      <stop offset="56%" stop-color="#0D9488" stop-opacity="0.85"/>
+      <stop offset="82%" stop-color="#D97706" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#D97706" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="wordmark" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#062820"/>
+      <stop offset="68%" stop-color="#064E3B"/>
+      <stop offset="100%" stop-color="#0F766E"/>
+    </linearGradient>
+    <linearGradient id="shield-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="55%" stop-color="#047857"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="1" fill="#6EE7B7" fill-opacity="0.45"/>
+    </pattern>
+    <clipPath id="frame-clip">
+      <rect x="0.5" y="0.5" width="1199" height="319" rx="18"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#frame-clip)">
+    <rect width="1200" height="320" fill="url(#bg)"/>
+    <rect width="1200" height="320" fill="url(#grid)"/>
+    <rect width="1200" height="320" fill="url(#glow1)"/>
+    <rect width="1200" height="320" fill="url(#glow2)"/>
+
+    <!-- Right-side Kernel IOCTL / Hook Protocol Panel -->
+    <rect x="884" y="48" width="288" height="224" rx="12" fill="#FFFFFF" fill-opacity="0.88" stroke="#A7F3D0" stroke-width="1"/>
+    <g font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="11.5">
+      <text x="898" y="74" fill="#047857" font-weight="600">// \Driver\Disk · IRP_MJ_WRITE</text>
+      <text x="898" y="98" fill="#64748B">Device:<tspan x="954" fill="#0F172A">\Device\DHDevice</tspan></text>
+      <text x="898" y="118" fill="#64748B">Link:<tspan x="954" fill="#0F766E">\\.\DHLink</tspan></text>
+      <text x="898" y="138" fill="#64748B">Event:<tspan x="954" fill="#B45309">Global\DHEvent</tspan></text>
+      <line x1="898" y1="152" x2="1158" y2="152" stroke="#D1FAE5" stroke-width="1"/>
+      <text x="898" y="174" fill="#059669" font-weight="600">0x1C00<tspan x="950" fill="#334155" font-weight="400">READ_DISKHIPS_DATA</tspan></text>
+      <text x="898" y="196" fill="#059669" font-weight="600">0x1C01<tspan x="950" fill="#334155" font-weight="400">WRITE_DISKHIPS_DATA</tspan></text>
+      <text x="898" y="218" fill="#059669" font-weight="600">0x1C02<tspan x="950" fill="#334155" font-weight="400">ENABLE_MONITOR</tspan></text>
+      <text x="898" y="240" fill="#B45309" font-weight="600">0x1C04<tspan x="950" fill="#334155" font-weight="400">ADD_DENY_SECTOR</tspan></text>
+      <text x="898" y="260" fill="#64748B">Pending IRP -&gt; Allow / Deny</text>
+    </g>
+    <line x1="868" y1="48" x2="868" y2="272" stroke="#A7F3D0" stroke-width="1"/>
+
+    <!-- Top & bottom accent hairlines -->
+    <rect x="0" y="0" width="1200" height="2" fill="url(#accent-line)"/>
+    <rect x="0" y="318" width="1200" height="2" fill="url(#accent-line)" opacity="0.45"/>
+
+    <!-- Bespoke Emblem: Disk Platter + Highlighted MBR Sector 0 + Guard Shield -->
+    <g transform="translate(130, 160)">
+      <circle cx="0" cy="0" r="64" fill="#FFFFFF" fill-opacity="0.9" stroke="#A7F3D0" stroke-width="1.4"/>
+      <circle cx="0" cy="0" r="46" fill="none" stroke="#14B8A6" stroke-opacity="0.4" stroke-width="1.2" stroke-dasharray="5 4"/>
+      <circle cx="0" cy="0" r="28" fill="none" stroke="#10B981" stroke-opacity="0.5" stroke-width="1.2"/>
+
+      <path d="M 0 0 L 0 -60 A 60 60 0 0 1 52 -30 Z" fill="#F59E0B" fill-opacity="0.18" stroke="#D97706" stroke-width="1.8"/>
+
+      <path d="M 0 -28 L 24 -18 V 4 C 24 20 12 31 0 37 C -12 31 -24 20 -24 4 V -18 Z" fill="#ECFDF5" stroke="url(#shield-grad)" stroke-width="2.5"/>
+      <polyline points="-9,4 -2,11 11,-4" fill="none" stroke="#047857" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+
+      <circle cx="0" cy="-64" r="3.2" fill="#D97706"/>
+      <circle cx="55.4" cy="-32" r="3.2" fill="#059669"/>
+      <circle cx="-55.4" cy="32" r="3" fill="#0D9488"/>
+    </g>
+
+    <!-- Main Typography -->
+    <g transform="translate(232, 8)">
+      <text x="0" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="700" letter-spacing="3" fill="#047857">WINDOWS KERNEL HIPS · STORAGE GUARD</text>
+      <text x="0" y="156" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="58" font-weight="800" letter-spacing="1.2" fill="url(#wordmark)">DiskHips</text>
+      <text x="0" y="194" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="16.5" font-weight="400" fill="#475569">Intercept and guard critical disk sectors in Ring 0</text>
+
+      <!-- Capability pills -->
+      <g transform="translate(0, 224)" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="600">
+        <rect x="0" y="0" width="112" height="28" rx="6" fill="#D1FAE5" stroke="#6EE7B7"/>
+        <text x="56" y="14" text-anchor="middle" dominant-baseline="central" fill="#065F46">KMDF / C++</text>
+
+        <rect x="124" y="0" width="170" height="28" rx="6" fill="#CCFBF1" stroke="#5EEAD4"/>
+        <text x="209" y="14" text-anchor="middle" dominant-baseline="central" fill="#115E59">\Driver\Disk Hook</text>
+
+        <rect x="306" y="0" width="154" height="28" rx="6" fill="#FEF3C7" stroke="#FCD34D"/>
+        <text x="383" y="14" text-anchor="middle" dominant-baseline="central" fill="#92400E">MBR / Partition</text>
+      </g>
+    </g>
+  </g>
+  <rect x="0.5" y="0.5" width="1199" height="319" rx="18" fill="none" stroke="#A7F3D0" stroke-width="1.2"/>
+</svg>
